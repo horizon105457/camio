@@ -1,0 +1,4 @@
+usr/include/rkrobot
+usr/lib/*/librkrobot-camera-api.so
+usr/lib/*/pkgconfig/rkrobot-camera-api.pc
+usr/share/doc/rkrobot-camera-api/examples

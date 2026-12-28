@@ -1,0 +1,43 @@
+gstreamer1.0-rkrobot-unixfd (1.24.2+r7) unstable; urgency=medium
+
+  * Expose pending frame ownership for stall recovery.
+
+ -- RoboForge Build <build@roboforge.invalid>  Tue, 15 Dec 2026 18:00:00 +0800
+
+gstreamer1.0-rkrobot-unixfd (1.24.2+r6) unstable; urgency=medium
+
+  * Install only the private plugin with no distribution file hooks.
+
+ -- RoboForge Build <build@roboforge.invalid>  Tue, 15 Dec 2026 02:40:00 +0800
+
+gstreamer1.0-rkrobot-unixfd (1.24.2+r5) unstable; urgency=medium
+
+  * Isolate CamIO factories and bound outstanding frames per client.
+  * Advertise video metadata support for padded capture buffers.
+  * Support inherited Unix listeners and idle handoff.
+
+ -- RoboForge Build <build@roboforge.invalid>  Tue, 15 Dec 2026 01:29:00 +0800
+
+gstreamer1.0-rkrobot-unixfd (1.24.2+r4) unstable; urgency=medium
+
+  * Maintain the Noble patch alongside the CamIO receiver ABI.
+
+ -- RoboForge Build <build@roboforge.invalid>  Tue, 15 Dec 2026 00:30:00 +0800
+
+gstreamer1.0-rkrobot-unixfd (1.24.2+r3) unstable; urgency=medium
+
+  * Expose the source directory to every debhelper Makefile probe.
+
+ -- RoboForge Build <build@roboforge.invalid>  Mon, 14 Dec 2026 12:00:00 +0800
+
+gstreamer1.0-rkrobot-unixfd (1.24.2+r2) unstable; urgency=medium
+
+  * Package the independently maintained Git source.
+
+ -- RK-Robot-SDK maintainers <maintainer@example.invalid>  Tue, 01 Dec 2026 12:00:00 +0800
+
+gstreamer1.0-rkrobot-unixfd (1.24.2+r1) unstable; urgency=medium
+
+  * Build only the UnixFD plugin and preserve the distribution copy with a diversion.
+
+ -- RK-Robot-SDK maintainers <maintainer@example.invalid>  Wed, 25 Nov 2026 14:30:00 +0000

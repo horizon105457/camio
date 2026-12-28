@@ -1,0 +1,15 @@
+Source: gstreamer1.0-rkrobot-unixfd
+Section: video
+Priority: optional
+Maintainer: RoboForge Build <build@roboforge.invalid>
+Build-Depends: debhelper-compat (= 13), pkg-config, libgstreamer1.0-dev (>= 1.24),
+ libgstreamer-plugins-base1.0-dev (>= 1.24), libglib2.0-dev
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+
+Package: gstreamer1.0-rkrobot-unixfd
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: CamIO bounded UnixFD transport plugin for GStreamer
+ Provides rkrobotunixfdsink and rkrobotunixfdsrc alongside the distribution
+ elements. Uses their UnixFD wire format and preserves nonzero memory views.

@@ -1,0 +1,43 @@
+# Trusted local pipelines. The two services are opt-in and bind RTSP to loopback.
+# Adapt the board topology, IQ file and USB path before enabling a socket.
+config_version: 3
+front:
+  enabled: true
+  source:
+    factory: rkrobotcsisrc
+    properties: >-
+      sensor-entity="m00_b_ov13855 1-0036" capture-entity=rkisp_mainpath
+      media-bus-info=platform:rkisp0-vir1 iq-directory=/etc/iqfiles
+      iq-file=ov13855_CMK-OT2016-FV1_default.json
+      sensor-width=4224 sensor-height=3136 width=4224 height=3136
+      fps-n=30 fps-d=1 capture-buffers=30
+  local: {max_inflight: 3}
+  stream:
+    enabled: true
+    port: 8554
+    mount: /front
+    take_every: 2
+    pipeline: >-
+      queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream
+      ! rkrobotrgascale view=main scale-divisor=2
+      ! mpph264enc max-pending=2 bps=4000000 gop=30
+      ! h264parse ! rtph264pay name=pay0 pt=96 config-interval=1
+vio:
+  enabled: true
+  # Use the exact stable device from the site rig before enabling calibration.
+  # calibration: /etc/camio/calibration/vio/rig.yaml
+  source:
+    factory: rkrobotscamsrc
+    properties: >-
+      device=/dev/video* width=4000 height=1200 fps-n=30 fps-d=1
+  local: {max_inflight: 3}
+  stream:
+    enabled: true
+    port: 8555
+    mount: /vio
+    take_every: 2
+    pipeline: >-
+      queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream
+      ! rkrobotrgascale view=stereo scale-divisor=2
+      ! mpph264enc max-pending=2 bps=4000000 gop=30
+      ! h264parse ! rtph264pay name=pay0 pt=96 config-interval=1

@@ -1,0 +1,52 @@
+rk-camio (0.6.7) noble; urgency=medium
+
+  * Report the SCAM source plugin's GPL license and CamIO origin.
+  * Check plugin metadata when loading the SCAM source.
+
+ -- RoboForge Build <build@roboforge.invalid>  Mon, 28 Dec 2026 08:40:00 +0000
+
+rk-camio (0.6.6) noble; urgency=medium
+
+  * Use Rockchip's Apache-2.0 ioctl header with the RGA 1.3.13 driver.
+  * License original RGA code under GPL-3.0-or-later.
+
+ -- RoboForge Build <build@roboforge.invalid>  Sun, 27 Dec 2026 14:15:00 +0000
+
+rk-camio (0.6.1) noble; urgency=medium
+
+  * Document the project license and third-party boundaries.
+
+ -- RoboForge Build <build@roboforge.invalid>  Sun, 27 Dec 2026 10:00:00 +0000
+
+rk-camio (0.6) unstable; urgency=medium
+
+  * Add UVC MJPEG decode and packed YUYV conversion to NV12 DMA-BUF.
+
+ -- RoboForge Build <build@roboforge.invalid>  Tue, 15 Dec 2026 04:20:00 +0800
+
+rk-camio (0.5) unstable; urgency=medium
+
+  * Preserve source offsets, negotiate raw capture and detect silent stalls.
+
+ -- RoboForge Build <build@roboforge.invalid>  Tue, 15 Dec 2026 18:00:00 +0800
+
+rk-camio (0.4) unstable; urgency=medium
+
+  * Separate frame ABI 3 from control IPC and bind external calibration.
+
+ -- RoboForge Build <build@roboforge.invalid>  Tue, 15 Dec 2026 02:40:00 +0800
+
+rk-camio (0.3+r39) unstable; urgency=medium
+
+  * Use the separate CamIO transport plugin without diverting system elements.
+  * Support named YAML pipelines, on-demand capture and shared RTSP profiles.
+  * Split the RGA3 transform into an optional binary package.
+
+ -- RoboForge Build <build@roboforge.invalid>  Tue, 15 Dec 2026 01:29:00 +0800
+
+rk-camio (0.3+r38) unstable; urgency=medium
+
+  * Build frame ABI, publisher, preview and SCAM in a single source tree.
+  * Keep test binaries and examples out of the runtime packages.
+
+ -- RoboForge Build <build@roboforge.invalid>  Tue, 15 Dec 2026 00:50:00 +0800

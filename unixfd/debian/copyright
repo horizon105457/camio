@@ -1,0 +1,12 @@
+Source: https://gstreamer.freedesktop.org/src/gst-plugins-bad/
+Upstream: gst-plugins-bad 1.24.2, gst/unixfd
+Copyright (C) 2023 Netflix Inc.
+Author: Xavier Claessens
+
+The upstream source and header notices specify the GNU Library General
+Public License, version 2 or later (LGPL-2.0-or-later). Those notices
+remain in the patched sources.
+
+License: LGPL-2.1-or-later
+ The CamIO UnixFD plugin package includes the upstream COPYING file
+ (GNU Lesser General Public License, version 2.1).

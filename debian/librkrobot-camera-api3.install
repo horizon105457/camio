@@ -1,0 +1,3 @@
+usr/lib/*/librkrobot-camera-api.so.3*
+usr/share/doc/rkrobot-camera-api/README.md
+usr/lib/udev/rules.d/70-rkrobot-media.rules

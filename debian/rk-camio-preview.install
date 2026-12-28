@@ -1,0 +1,2 @@
+usr/bin/rk-camio-preview
+usr/lib/systemd/system/rk-camio-preview@.service

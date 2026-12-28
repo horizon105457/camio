@@ -1,0 +1,23 @@
+Local CamIO publisher, API, SCAM adapter and test fixtures from RK-Robot-SDK and RoboForge.
+
+License: GPL-3.0-or-later
+Original project code, including the historical project imports, is free
+software. You may redistribute and modify it under the GNU General Public
+License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version. It is provided
+without any warranty, including merchantability or fitness for a particular
+purpose. See LICENSE in the source or /usr/share/common-licenses/GPL-3
+on Debian systems.
+
+Third-party material retains its own terms. No special linking exception
+or rights to vendor software, models or datasets are granted here.
+
+The grant includes original RGA plugin code from rkrobot-camera 804c243.
+The external ioctl header retains the following license and attribution.
+Source: https://github.com/airockchip/librga/blob/3f9fd5176be9e1e8d9aec9e1202a0168ff205175/include/rga.h
+Copyright (C) 2016 Rockchip Electronics Co., Ltd.
+License: Apache-2.0
+The unmodified header comes from rockchip-rga-ioctl-dev. The RGA binary
+package includes /usr/share/doc/rk-camio-rga/COPYING.Apache-2.0.gz.
+
+The upstream UnixFD plugin is packaged separately. See unixfd/debian/copyright.

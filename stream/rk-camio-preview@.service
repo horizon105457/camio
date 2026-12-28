@@ -1,0 +1,18 @@
+[Unit]
+Description=CamIO %i shared RTSP preview
+Requires=rk-camio@%i.socket
+After=rk-camio@%i.socket
+ConditionPathExists=/etc/camio/camera.yaml
+
+[Service]
+Type=exec
+DynamicUser=yes
+SupplementaryGroups=video
+ExecStart=/usr/bin/rk-camio-preview --config /etc/camio/camera.yaml --instance %i
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

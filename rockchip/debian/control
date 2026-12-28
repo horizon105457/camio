@@ -1,0 +1,27 @@
+Source: rk-camio-csi-isp30
+Section: video
+Priority: optional
+Maintainer: RoboForge Build <build@roboforge.invalid>
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Build-Depends: debhelper-compat (= 13), pkg-config, rkrobot-camera-dev (>= 0.4),
+ rockchip-rkaiq-isp30-headers (>= 6.33.0),
+ rockchip-rkaiq-isp30-headers (<< 6.33.1~), libdrm-dev
+
+Package: rk-camio-csi-isp30
+Architecture: arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}, gstreamer1.0-plugins-good, rockchip-rkaiq-runtime (>= 6.33.0),
+ rockchip-rkaiq-runtime (<< 6.33.1~)
+Description: RK3588 ISP30 media discovery and RKAIQ controls for CamIO
+ Provides rkrobotcsisrc and its ISP30 platform adapter. Supply the sensor
+ IQ profile separately.
+
+Package: rk-camio-full
+Section: metapackages
+Architecture: arm64
+Depends: ${misc:Depends}, rk-camio-csi-isp30 (= ${binary:Version}),
+ rk-camio (>= 0.6.6), rk-camio-preview (>= 0.6.6), rk-camio-rga (>= 0.6.6),
+ rkrobot-scam-source (>= 0.6.6), gstreamer1.0-plugins-bad
+Description: Complete RK3588 CamIO runtime
+ Install capture, the RTSP preview, RGA processing and SCAM and CSI sources.
+ Development headers and board-specific sensor profiles are separate.

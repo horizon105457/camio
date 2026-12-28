@@ -1,0 +1,47 @@
+Source: rk-camio
+Section: video
+Priority: optional
+Maintainer: RoboForge Build <build@roboforge.invalid>
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Build-Depends: rockchip-rga-ioctl-dev (= 1.8.0+rfr1), debhelper-compat (= 13), pkg-config, libyaml-cpp-dev, libglib2.0-dev (>= 2.72),
+ libgstreamer1.0-dev (>= 1.24), libgstreamer-plugins-base1.0-dev (>= 1.24), libgstrtspserver-1.0-dev
+
+Package: librkrobot-camera-api3
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, udev
+Description: Shared camera frame ABI and media-device permissions
+
+Package: rkrobot-camera-dev
+Architecture: any
+Multi-Arch: same
+Depends: librkrobot-camera-api3 (= ${binary:Version}), libglib2.0-dev (>= 2.72), libgstreamer1.0-dev (>= 1.24), libgstreamer-plugins-base1.0-dev (>= 1.24), pkg-config, ${misc:Depends}
+Description: Development interface for native camera sources and frame groups
+
+Package: rk-camio
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, gstreamer1.0-rkrobot-unixfd (>= 1.24.2+r7),
+ gstreamer1.0-plugins-good, gstreamer1.0-plugins-base
+Suggests: rk-camio-rga (>= 0.6), gstreamer1.0-rockchip1 (>= 1.14.4+gita0d45af50409+rfr1)
+Description: Local DMA-BUF publisher for configured video nodes
+ Publishes NV12 frames over a Unix socket using the CamIO GStreamer sink.
+
+Package: rk-camio-preview
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, gstreamer1.0-rkrobot-unixfd (>= 1.24.2+r6),
+ gstreamer1.0-plugins-good, gstreamer1.0-plugins-base, gstreamer1.0-plugins-ugly | gstreamer1.0-rockchip1
+Suggests: rk-camio, rk-camio-rga
+Description: Configurable shared RTSP preview for CamIO
+ Select an explicit GStreamer encoding pipeline or install the ugly
+ plugins for the standalone x264 preset.
+
+Package: rk-camio-rga
+Architecture: arm64
+Depends: rockchip-rga-abi (= 1.3.13), ${shlibs:Depends}, ${misc:Depends}
+Description: Rockchip RGA3 YUY2 conversion and NV12 view scaling on DMA-BUF
+ Provides rkrobotrgascale as a standalone GStreamer transform.
+
+Package: rkrobot-scam-source
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, gstreamer1.0-plugins-good (>= 1.24.2), gstreamer1.0-rockchip1 (>= 1.14.4+gita0d45af50409+rfr1)
+Description: Native RK3588 SCAM stereo and IMU GStreamer source

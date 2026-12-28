@@ -1,0 +1,36 @@
+config_version: 3
+raw:
+  enabled: true
+  source:
+    factory: v4l2src
+    properties: device=/dev/null io-mode=dmabuf
+  processing: capsfilter caps=video/x-raw,format=NV12,width=640,height=480 ! identity name=filter
+  local: {max_inflight: 5}
+  stream:
+    enabled: true
+    pipeline: queue ! rtph264pay name=pay0 pt=96
+    mount: /example
+    port: 8556
+    take_every: 2
+ctrl:
+  enabled: true
+  source:
+    factory: rkrobotcsisrc
+    properties: width=1920 height=1080 fps-n=30 fps-d=1
+  initial_controls:
+    exposure_mode: manual
+    exposure_gain: 1.0
+    exposure_time_us: 10000
+bad:
+  enabled: true
+  source: {factory: v4l2src}
+  processing: no_such_transform
+disabled:
+  enabled: false
+bad_limit:
+  enabled: true
+  source: {factory: v4l2src}
+  local: {max_inflight: 1}
+bad_stream:
+  enabled: true
+  stream: {enabled: true, port: 8554, mount: /bad, pipeline: fakesink}

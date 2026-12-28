@@ -1,0 +1,41 @@
+rk-camio-csi-isp30 (0.1+r13) noble; urgency=medium
+
+  * Limit ISP30 headers and runtime to the tested RKAIQ 6.33.0 series.
+
+ -- RoboForge Build <build@roboforge.invalid>  Mon, 28 Dec 2026 03:00:00 +0000
+
+rk-camio-csi-isp30 (0.1+r12) noble; urgency=medium
+
+  * Require the ABI-checked RGA plugin in the complete runtime.
+
+ -- RoboForge Build <build@roboforge.invalid>  Sun, 27 Dec 2026 14:15:00 +0000
+
+rk-camio-csi-isp30 (0.1+r11) noble; urgency=medium
+
+  * Add the optional rk-camio-full runtime metapackage.
+
+ -- RoboForge Build <build@roboforge.invalid>  Sun, 27 Dec 2026 11:00:00 +0000
+
+rk-camio-csi-isp30 (0.1+r10) noble; urgency=medium
+
+  * Document the project license and third-party boundaries.
+
+ -- RoboForge Build <build@roboforge.invalid>  Sun, 27 Dec 2026 10:00:00 +0000
+
+rk-camio-csi-isp30 (0.1+r9) unstable; urgency=medium
+
+  * Respect downstream allocation proposals and video layout support.
+
+ -- RoboForge Build <build@roboforge.invalid>  Tue, 15 Dec 2026 18:00:00 +0800
+
+rk-camio-csi-isp30 (0.1+r8) unstable; urgency=medium
+
+  * Build the CSI plugin against frame ABI 3.
+
+ -- RoboForge Build <build@roboforge.invalid>  Tue, 15 Dec 2026 02:40:00 +0800
+
+rk-camio-csi-isp30 (0.1+r7) unstable; urgency=medium
+
+  * Build the CSI source and ISP30 adapter without the legacy camera service.
+
+ -- RoboForge Build <build@roboforge.invalid>  Tue, 15 Dec 2026 02:00:00 +0800

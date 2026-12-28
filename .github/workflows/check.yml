@@ -1,0 +1,58 @@
+name: Native checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check package metadata
+        run: |
+          bash -n check-debs.sh
+          sh -n unixfd/prepare.sh
+          for dir in debian rockchip/debian unixfd/debian; do
+            dpkg-parsechangelog -l"$dir/changelog" -S Version
+            test -s "$dir/copyright"
+          done
+      - name: Install GStreamer development dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libyaml-cpp-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstrtspserver-1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-bad
+      - name: Verify Rockchip ioctl header
+        run: |
+          dir="$RUNNER_TEMP/rga/include/rockchip-ioctl"
+          mkdir -p "$dir"
+          curl -fsS --retry 3 https://raw.githubusercontent.com/airockchip/librga/3f9fd5176be9e1e8d9aec9e1202a0168ff205175/include/rga.h -o "$dir/rga.h"
+          echo "fe67652bd7c66d8308cbcc8180980316406ac4c3ca21f0757329509739290b10  $dir/rga.h" | sha256sum -c -
+      - name: Build the patched UnixFD plugin
+        working-directory: unixfd
+        run: |
+          archive=gst-plugins-bad1.0_1.24.2.orig.tar.xz
+          curl -fsS --retry 3 "https://archive.ubuntu.com/ubuntu/pool/universe/g/gst-plugins-bad1.0/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "448e32787bc82b586c6cb2f81c9a8ef404fea4f77f25566fe06e597a3f59136b  $RUNNER_TEMP/$archive" | sha256sum -c -
+          sh prepare.sh "$RUNNER_TEMP/$archive"
+          make GST_BAD_SOURCE="$PWD"
+      - name: Check UnixFD transport without camera hardware
+        working-directory: unixfd
+        run: |
+          cc -Wall -Werror tests/test-isolation.c -o "$RUNNER_TEMP/test-isolation" \
+            $(pkg-config --cflags --libs gstreamer-app-1.0 gstreamer-allocators-1.0)
+          export GST_PLUGIN_PATH_1_0="$PWD"
+          cd "$RUNNER_TEMP"
+          for mode in upstream bounded oversized; do
+            timeout 25s ./test-isolation "$mode"
+          done
+      - name: Test without a camera
+        run: GST_PLUGIN_PATH_1_0="$PWD/unixfd" make RGA_PREFIX="$RUNNER_TEMP/rga" check

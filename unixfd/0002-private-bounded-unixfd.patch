@@ -1,0 +1,724 @@
+Subject: [PATCH] unixfd: isolate bounded CamIO elements from the system plugin
+
+Apply after the Noble metadata fix. Reuse GstBaseSink, the upstream wire
+layout, per-client reference tables and GMainContext. Bound every client
+without introducing a pending queue or timeout-based buffer reuse.
+
+--- a/gst/unixfd/gstunixfd.c
++++ b/gst/unixfd/gstunixfd.c
+@@ -1,3 +1,5 @@
++/* Modified by CamIO on 2026-12-01 and 2026-12-15.
++ * See the CamIO UnixFD patches for changes. */
+ /* GStreamer unix file-descriptor source/sink
+  *
+  * Copyright (C) 2023 Netflix Inc.
+@@ -65,8 +67,12 @@
+     num_msg++;
+   }
+ 
+-  if (g_socket_send_message (socket, NULL, vect, G_N_ELEMENTS (vect),
+-          &msg, num_msg, G_SOCKET_MSG_NONE, NULL, error) < 0) {
++  gssize sent = g_socket_send_message (socket, NULL, vect, G_N_ELEMENTS (vect),
++      &msg, num_msg, G_SOCKET_MSG_NONE, NULL, error);
++  if (sent != (gssize) (sizeof (command) + payload_size)) {
++    if (sent >= 0)
++      g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_FAILED,
++          "Partial UnixFD command");
+     ret = FALSE;
+   }
+ 
+@@ -241,16 +247,12 @@
+ static gboolean
+ plugin_init (GstPlugin * plugin)
+ {
+-  gboolean ret = FALSE;
+-
+-  ret |= GST_ELEMENT_REGISTER (unixfdsrc, plugin);
+-  ret |= GST_ELEMENT_REGISTER (unixfdsink, plugin);
+-
+-  return ret;
++  return GST_ELEMENT_REGISTER (rkrobotunixfdsrc, plugin) &&
++      GST_ELEMENT_REGISTER (rkrobotunixfdsink, plugin);
+ }
+ 
+ GST_PLUGIN_DEFINE (GST_VERSION_MAJOR,
+     GST_VERSION_MINOR,
+-    unixfd,
+-    "Unix file descriptor sink and source",
++    rkrobotunixfd,
++    "CamIO bounded UnixFD sink and metadata-aware source",
+     plugin_init, VERSION, GST_LICENSE, GST_PACKAGE_NAME, GST_PACKAGE_ORIGIN)
+--- a/gst/unixfd/gstunixfd.h
++++ b/gst/unixfd/gstunixfd.h
+@@ -1,3 +1,5 @@
++/* Modified by CamIO on 2026-12-15.
++ * See the CamIO UnixFD patches for changes. */
+ /* GStreamer unix file-descriptor source/sink
+  *
+  * Copyright (C) 2023 Netflix Inc.
+@@ -83,7 +85,7 @@
+     GUnixSocketAddressType socket_type, GSocketAddress **address,
+     GError **error);
+ 
+-GST_ELEMENT_REGISTER_DECLARE (unixfdsrc);
+-GST_ELEMENT_REGISTER_DECLARE (unixfdsink);
++GST_ELEMENT_REGISTER_DECLARE (rkrobotunixfdsrc);
++GST_ELEMENT_REGISTER_DECLARE (rkrobotunixfdsink);
+ 
+ G_END_DECLS
+--- a/gst/unixfd/gstunixfdsrc.c
++++ b/gst/unixfd/gstunixfdsrc.c
+@@ -1,3 +1,5 @@
++/* Modified by CamIO on 2026-12-01 and 2026-12-15.
++ * See the CamIO UnixFD patches for changes. */
+ /* GStreamer unix file-descriptor source/sink
+  *
+  * Copyright (C) 2023 Netflix Inc.
+@@ -56,6 +58,22 @@
+ G_DECLARE_FINAL_TYPE (GstUnixFdSrc, gst_unix_fd_src, GST, UNIX_FD_SRC,
+     GstPushSrc);
+ 
++/* A sample or subview may outlive the receiver pipeline. Keep the original
++ * connection alive until the final imported memory has gone away. */
++typedef struct
++{
++  GSocket *socket;
++  GMutex send_lock;
++} Connection;
++
++static void
++connection_clear (gpointer data)
++{
++  Connection *connection = data;
++  g_object_unref (connection->socket);
++  g_mutex_clear (&connection->send_lock);
++}
++
+ struct _GstUnixFdSrc
+ {
+   GstPushSrc parent;
+@@ -66,12 +84,15 @@
+   GCancellable *cancellable;
+ 
+   GstAllocator *allocators[MEMORY_TYPE_LAST];
+-  GHashTable *memories;
++  Connection *connection;
+   gboolean uses_monotonic_clock;
+ };
+ 
+-G_DEFINE_TYPE (GstUnixFdSrc, gst_unix_fd_src, GST_TYPE_PUSH_SRC);
+-GST_ELEMENT_REGISTER_DEFINE (unixfdsrc, "unixfdsrc", GST_RANK_NONE,
++/* A separate GType lets both plugins load in the same process. */
++typedef GstUnixFdSrc GstRkrobotUnixFdSrc;
++typedef GstUnixFdSrcClass GstRkrobotUnixFdSrcClass;
++G_DEFINE_TYPE (GstRkrobotUnixFdSrc, gst_unix_fd_src, GST_TYPE_PUSH_SRC);
++GST_ELEMENT_REGISTER_DEFINE (rkrobotunixfdsrc, "rkrobotunixfdsrc", GST_RANK_NONE,
+     GST_TYPE_UNIX_FD_SRC);
+ 
+ #define DEFAULT_SOCKET_TYPE G_UNIX_SOCKET_ADDRESS_PATH
+@@ -86,35 +107,29 @@
+ typedef struct
+ {
+   guint64 id;
+-  guint n_memory;
++  gint n_memory;
++  Connection *connection;
+ } BufferContext;
+ 
+ static void
+-memory_weak_ref_cb (GstUnixFdSrc * self, GstMemory * mem)
+-{
+-  GST_OBJECT_LOCK (self);
+-
+-  BufferContext *ctx = g_hash_table_lookup (self->memories, mem);
+-  if (ctx == NULL)
+-    goto out;
+-
+-  if (--ctx->n_memory == 0) {
+-    /* Notify that we are not using this buffer anymore */
+-    ReleaseBufferPayload payload = { ctx->id };
+-    GError *error = NULL;
+-    if (!gst_unix_fd_send_command (self->socket, COMMAND_TYPE_RELEASE_BUFFER,
+-            NULL, (guint8 *) & payload, sizeof (payload), &error)) {
+-      GST_WARNING_OBJECT (self, "Failed to send release-buffer command: %s",
+-          error->message);
+-      g_clear_error (&error);
+-    }
+-    g_free (ctx);
+-  }
+-
+-  g_hash_table_remove (self->memories, mem);
+-
+-out:
+-  GST_OBJECT_UNLOCK (self);
++memory_weak_ref_cb (gpointer data, GstMiniObject * memory)
++{
++  BufferContext *ctx = data;
++  if (!g_atomic_int_dec_and_test (&ctx->n_memory))
++    return;
++
++  Connection *connection = ctx->connection;
++  ReleaseBufferPayload payload = { ctx->id };
++  GError *error = NULL;
++  g_mutex_lock (&connection->send_lock);
++  if (!gst_unix_fd_send_command (connection->socket, COMMAND_TYPE_RELEASE_BUFFER,
++          NULL, (guint8 *) &payload, sizeof (payload), &error)) {
++    GST_WARNING ("Failed to release buffer: %s", error->message);
++    g_clear_error (&error);
++  }
++  g_mutex_unlock (&connection->send_lock);
++  g_atomic_rc_box_release_full (connection, connection_clear);
++  g_free (ctx);
+ }
+ 
+ static void
+@@ -123,7 +138,6 @@
+   g_return_if_fail (GST_IS_UNIX_FD_SRC (self));
+ 
+   self->cancellable = g_cancellable_new ();
+-  self->memories = g_hash_table_new (NULL, NULL);
+   self->allocators[0] = gst_fd_allocator_new ();
+   self->allocators[1] = gst_dmabuf_allocator_new ();
+   gst_base_src_set_live (GST_BASE_SRC (self), TRUE);
+@@ -136,7 +150,6 @@
+ 
+   g_free (self->socket_path);
+   g_object_unref (self->cancellable);
+-  g_hash_table_unref (self->memories);
+   for (int i = 0; i < MEMORY_TYPE_LAST; i++)
+     gst_object_unref (self->allocators[i]);
+ 
+@@ -228,6 +241,9 @@
+     goto out;
+   }
+ 
++  self->connection = g_atomic_rc_box_new0 (Connection);
++  self->connection->socket = g_object_ref (self->socket);
++  g_mutex_init (&self->connection->send_lock);
+ out:
+   GST_OBJECT_UNLOCK (self);
+   g_clear_error (&error);
+@@ -242,19 +258,8 @@
+ 
+   GST_OBJECT_LOCK (self);
+ 
+-  /* Remove all weak refs we could still have to not be called back later.
+-   * Service side will cleanup pending buffers when socket gets closed. */
+-  GstMemory *mem;
+-  BufferContext *ctx;
+-  GHashTableIter iter;
+-  g_hash_table_iter_init (&iter, self->memories);
+-  while (g_hash_table_iter_next (&iter, (gpointer *) & mem, (gpointer *) & ctx)) {
+-    gst_mini_object_weak_unref (GST_MINI_OBJECT_CAST (mem),
+-        (GstMiniObjectNotify) memory_weak_ref_cb, self);
+-    if (--ctx->n_memory == 0)
+-      g_free (ctx);
+-  }
+-  g_hash_table_remove_all (self->memories);
++  g_atomic_rc_box_release_full (self->connection, connection_clear);
++  self->connection = NULL;
+   g_clear_object (&self->socket);
+ 
+   GST_OBJECT_UNLOCK (self);
+@@ -413,14 +418,12 @@
+       BufferContext *ctx = g_new0 (BufferContext, 1);
+       ctx->id = new_buffer->id;
+       ctx->n_memory = new_buffer->n_memory;
+-      GST_OBJECT_LOCK (self);
++      ctx->connection = g_atomic_rc_box_acquire (self->connection);
+       for (guint i = 0; i < new_buffer->n_memory; i++) {
+         GstMemory *mem = gst_buffer_peek_memory (*outbuf, i);
+-        g_hash_table_insert (self->memories, mem, ctx);
+         gst_mini_object_weak_ref (GST_MINI_OBJECT_CAST (mem),
+-            (GstMiniObjectNotify) memory_weak_ref_cb, self);
+-      }
+-      GST_OBJECT_UNLOCK (self);
++            memory_weak_ref_cb, ctx);
++      }
+ 
+       /* Video and audio metadata validate their plane ranges against the
+        * reconstructed buffer. Its memory views must already be attached. */
+@@ -500,7 +503,7 @@
+   GstBaseSrcClass *gstbasesrc_class = (GstBaseSrcClass *) klass;
+   GstPushSrcClass *gstpushsrc_class = (GstPushSrcClass *) klass;
+ 
+-  GST_DEBUG_CATEGORY_INIT (unixfdsrc_debug, "unixfdsrc", 0,
++  GST_DEBUG_CATEGORY_INIT (unixfdsrc_debug, "rkrobotunixfdsrc", 0,
+       "Unix file descriptor source");
+   gst_element_class_set_static_metadata (gstelement_class,
+       "Unix file descriptor source", "Src", "Unix file descriptor source",
+--- a/gst/unixfd/gstunixfdsink.c
++++ b/gst/unixfd/gstunixfdsink.c
+@@ -1,3 +1,5 @@
++/* Modified by CamIO on 2026-12-15.
++ * See the CamIO UnixFD patches for changes. */
+ /* GStreamer unix file-descriptor source/sink
+  *
+  * Copyright (C) 2023 Netflix Inc.
+@@ -46,8 +48,12 @@
+ 
+ #include <gst/base/base.h>
+ #include <gst/allocators/allocators.h>
++#include <gst/video/gstvideometa.h>
+ 
+ #include <glib/gstdio.h>
++#include <fcntl.h>
++#include <sys/socket.h>
++#include <unistd.h>
+ #include <gio/gio.h>
+ #include <gio/gunixsocketaddress.h>
+ 
+@@ -67,6 +73,13 @@
+ {
+   GHashTable *buffers;
+   GSource *source;
++  /* Fixed wire header followed by the one valid client payload. */
++  struct {
++    guint32 command, size;
++    guint64 id;
++  } release;
++  gsize received;
++  gboolean draining;
+ } Client;
+ 
+ struct _GstUnixFdSink
+@@ -84,13 +97,19 @@
+ 
+   /* GSocket -> Client */
+   GHashTable *clients;
++  guint max_inflight;
++  gint listen_fd;
++  GSource *idle;
+   GstCaps *caps;
+   gboolean uses_monotonic_clock;
+   GByteArray *payload;
+ };
+ 
+-G_DEFINE_TYPE (GstUnixFdSink, gst_unix_fd_sink, GST_TYPE_BASE_SINK);
+-GST_ELEMENT_REGISTER_DEFINE (unixfdsink, "unixfdsink", GST_RANK_NONE,
++/* A separate GType lets both plugins load in the same process. */
++typedef GstUnixFdSink GstRkrobotUnixFdSink;
++typedef GstUnixFdSinkClass GstRkrobotUnixFdSinkClass;
++G_DEFINE_TYPE (GstRkrobotUnixFdSink, gst_unix_fd_sink, GST_TYPE_BASE_SINK);
++GST_ELEMENT_REGISTER_DEFINE (rkrobotunixfdsink, "rkrobotunixfdsink", GST_RANK_NONE,
+     GST_TYPE_UNIX_FD_SINK);
+ 
+ #define DEFAULT_SOCKET_TYPE G_UNIX_SOCKET_ADDRESS_PATH
+@@ -100,6 +119,9 @@
+   PROP_0,
+   PROP_SOCKET_PATH,
+   PROP_SOCKET_TYPE,
++  PROP_LISTEN_FD,
++  PROP_MAX_INFLIGHT,
++  PROP_NUM_CLIENTS,
+ };
+ 
+ 
+@@ -117,6 +139,8 @@
+ {
+   g_return_if_fail (GST_IS_UNIX_FD_SINK (self));
+ 
++  self->max_inflight = 3;
++  self->listen_fd = -1;
+   self->context = g_main_context_new ();
+   self->loop = g_main_loop_new (self->context, FALSE);
+   self->clients =
+@@ -146,6 +170,14 @@
+   GST_OBJECT_LOCK (self);
+ 
+   switch (prop_id) {
++    case PROP_LISTEN_FD:
++      if (!self->socket)
++        self->listen_fd = g_value_get_int (value);
++      break;
++    case PROP_MAX_INFLIGHT:
++      if (!self->socket)
++        self->max_inflight = g_value_get_uint (value);
++      break;
+     case PROP_SOCKET_PATH:
+       if (self->socket) {
+         GST_WARNING_OBJECT (self,
+@@ -183,6 +215,15 @@
+     case PROP_SOCKET_PATH:
+       g_value_set_string (value, self->socket_path);
+       break;
++    case PROP_LISTEN_FD:
++      g_value_set_int (value, self->listen_fd);
++      break;
++    case PROP_MAX_INFLIGHT:
++      g_value_set_uint (value, self->max_inflight);
++      break;
++    case PROP_NUM_CLIENTS:
++      g_value_set_uint (value, g_hash_table_size (self->clients));
++      break;
+     case PROP_SOCKET_TYPE:
+       g_value_set_enum (value, self->socket_type);
+       break;
+@@ -194,75 +235,77 @@
+   GST_OBJECT_UNLOCK (self);
+ }
+ 
++/* An inherited listener stays owned by the service manager. Serialize
++ * handoff and accept on this context so late arrivals remain queued. */
++static gboolean
++return_listener (gpointer data)
++{
++  GstUnixFdSink *self = data;
++  g_source_destroy (self->source);
++  gst_element_post_message (GST_ELEMENT (self),
++      gst_message_new_element (GST_OBJECT (self),
++          gst_structure_new_empty ("camio-idle")));
++  return G_SOURCE_REMOVE;
++}
++
++static void
++update_idle (GstUnixFdSink * self)
++{
++  if (self->listen_fd < 0)
++    return;
++  if (self->idle) {
++    g_source_destroy (self->idle);
++    g_clear_pointer (&self->idle, g_source_unref);
++  }
++  if (!g_hash_table_size (self->clients)) {
++    self->idle = g_timeout_source_new (2000);
++    g_source_set_callback (self->idle, return_listener, self, NULL);
++    g_source_attach (self->idle, self->context);
++  }
++}
++
+ static gboolean
+ incoming_command_cb (GSocket * socket, GIOCondition cond, gpointer user_data)
+ {
+   GstUnixFdSink *self = user_data;
+-  Client *client;
+-  CommandType command;
+-  guint8 *payload = NULL;
+-  gsize payload_size;
+   GError *error = NULL;
++  gboolean keep = TRUE;
+ 
+   GST_OBJECT_LOCK (self);
+-
+-  client = g_hash_table_lookup (self->clients, socket);
+-
+-  if (client == NULL) {
+-    GST_ERROR_OBJECT (self, "Received data from unknown client");
+-    goto on_error;
+-  }
+-
+-  if (!gst_unix_fd_receive_command (socket, NULL, &command, NULL, &payload,
+-          &payload_size, &error)) {
+-    GST_DEBUG_OBJECT (self, "Failed to receive message from client %p: %s",
+-        client, error != NULL ? error->message : "Connection closed by peer");
+-    goto on_error;
+-  }
+-
+-  switch (command) {
+-    case COMMAND_TYPE_NEW_BUFFER:
+-    case COMMAND_TYPE_CAPS:
+-      GST_ERROR_OBJECT (self, "Received wrong command %d from client %p",
+-          command, client);
+-      goto on_error;
+-    case COMMAND_TYPE_RELEASE_BUFFER:{
+-      ReleaseBufferPayload *release_buffer;
+-      if (!gst_unix_fd_parse_release_buffer (payload, payload_size,
+-              &release_buffer)) {
+-        GST_ERROR_OBJECT (self,
+-            "Received release-buffer with wrong payload size from client %p",
+-            client);
+-        goto on_error;
+-      }
+-      /* id is actually the GstBuffer pointer casted to guint64.
+-       * We can now drop its reference kept for this client. */
+-      if (!g_hash_table_remove (client->buffers, (gpointer) release_buffer->id)) {
+-        GST_ERROR_OBJECT (self,
+-            "Received wrong id %" G_GUINT64_FORMAT
+-            " in release-buffer command from client %p", release_buffer->id,
+-            client);
+-        goto on_error;
+-      }
+-      break;
+-    }
+-    default:
+-      /* Protocol could have been extended with new command */
+-      GST_DEBUG_OBJECT (self, "Ignoring unknown command %d", command);
+-      break;
+-  }
+-
+-  g_free (payload);
++  Client *client = g_hash_table_lookup (self->clients, socket);
++  if (!client) {
++    GST_OBJECT_UNLOCK (self);
++    return G_SOURCE_REMOVE;
++  }
++
++  /* Never wait for the remainder under the streaming lock. A stream can
++   * split both the header and the ID. Consume at most one record per turn. */
++  G_STATIC_ASSERT (sizeof (client->release) == 16);
++  gssize n = g_socket_receive (socket,
++      ((gchar *) &client->release) + client->received,
++      sizeof (client->release) - client->received, NULL, &error);
++  if (n <= 0) {
++    keep = g_error_matches (error, G_IO_ERROR, G_IO_ERROR_WOULD_BLOCK);
++    g_clear_error (&error);
++  } else {
++    client->received += n;
++    if (client->received >= 8 &&
++        (client->release.command != COMMAND_TYPE_RELEASE_BUFFER ||
++            client->release.size != sizeof (ReleaseBufferPayload))) {
++      keep = FALSE;
++    } else if (client->received == sizeof (client->release)) {
++      keep = g_hash_table_remove (client->buffers,
++          (gpointer) (guintptr) client->release.id);
++      client->received = 0;
++    }
++  }
++
++  if (!keep) {
++    g_hash_table_remove (self->clients, socket);
++    update_idle (self);
++  }
+   GST_OBJECT_UNLOCK (self);
+-
+-  return G_SOURCE_CONTINUE;
+-
+-on_error:
+-  g_hash_table_remove (self->clients, socket);
+-  g_clear_error (&error);
+-  g_free (payload);
+-  GST_OBJECT_UNLOCK (self);
+-  return G_SOURCE_REMOVE;
++  return keep;
+ }
+ 
+ static guint8 *
+@@ -285,6 +328,8 @@
+     GST_ERROR_OBJECT (self, "Failed to accept connection: %s", error->message);
+     return G_SOURCE_CONTINUE;
+   }
++
++  g_socket_set_blocking (client_socket, FALSE);
+ 
+   client = g_new0 (Client, 1);
+   client->buffers =
+@@ -296,9 +341,14 @@
+   g_source_attach (client->source, self->context);
+ 
+   GST_OBJECT_LOCK (self);
+-
+   GST_DEBUG_OBJECT (self, "New client %p", client);
+   g_hash_table_insert (self->clients, client_socket, client);
++  update_idle (self);
++
++  if (self->caps == NULL) {
++    GST_OBJECT_UNLOCK (self);
++    return G_SOURCE_CONTINUE;
++  }
+ 
+   /* Start by sending our current caps. Keep the lock while doing that because
+    * we don't want this client to miss a caps event or receive a buffer while we
+@@ -310,6 +360,7 @@
+     GST_ERROR_OBJECT (self, "Failed to send caps to new client %p: %s", client,
+         error->message);
+     g_hash_table_remove (self->clients, client_socket);
++    update_idle (self);
+     g_clear_error (&error);
+   }
+   g_free (payload);
+@@ -337,34 +388,60 @@
+ 
+   GST_OBJECT_LOCK (self);
+ 
+-  self->socket =
+-      gst_unix_fd_socket_new (self->socket_path, self->socket_type, &addr,
+-      &error);
+-  if (self->socket == NULL) {
+-    GST_ERROR_OBJECT (self, "Failed to create UNIX socket: %s", error->message);
+-    ret = FALSE;
+-    goto out;
+-  }
+-
+-  if (!g_socket_bind (self->socket, addr, TRUE, &error)) {
+-    GST_ERROR_OBJECT (self, "Failed to bind socket: %s", error->message);
+-    g_clear_object (&self->socket);
+-    ret = FALSE;
+-    goto out;
+-  }
+-
+-  if (!g_socket_listen (self->socket, &error)) {
+-    GST_ERROR_OBJECT (self, "Failed to listen socket: %s", error->message);
+-    g_clear_object (&self->socket);
+-    ret = FALSE;
+-    goto out;
+-  }
+-
++  if (self->listen_fd >= 0) {
++    gint listener = 0;
++    socklen_t len = sizeof (listener);
++    gint fd = fcntl (self->listen_fd, F_DUPFD_CLOEXEC, 3);
++    if (fd < 0 || getsockopt (fd, SOL_SOCKET, SO_ACCEPTCONN, &listener,
++            &len) != 0 || !listener) {
++      if (fd >= 0)
++        close (fd);
++      GST_ERROR_OBJECT (self, "Expected a listening Unix socket");
++      ret = FALSE;
++      goto out;
++    }
++    self->socket = g_socket_new_from_fd (fd, &error);
++    if (!self->socket ||
++        g_socket_get_family (self->socket) != G_SOCKET_FAMILY_UNIX ||
++        g_socket_get_socket_type (self->socket) != G_SOCKET_TYPE_STREAM) {
++      if (!self->socket)
++        close (fd);
++      g_clear_object (&self->socket);
++      ret = FALSE;
++      goto out;
++    }
++  } else {
++    self->socket =
++        gst_unix_fd_socket_new (self->socket_path, self->socket_type, &addr,
++        &error);
++    if (self->socket == NULL) {
++      GST_ERROR_OBJECT (self, "Failed to create UNIX socket: %s", error->message);
++      ret = FALSE;
++      goto out;
++    }
++
++    if (!g_socket_bind (self->socket, addr, TRUE, &error)) {
++      GST_ERROR_OBJECT (self, "Failed to bind socket: %s", error->message);
++      g_clear_object (&self->socket);
++      ret = FALSE;
++      goto out;
++    }
++
++    if (!g_socket_listen (self->socket, &error)) {
++      GST_ERROR_OBJECT (self, "Failed to listen socket: %s", error->message);
++      g_clear_object (&self->socket);
++      ret = FALSE;
++      goto out;
++    }
++  }
++
++  g_socket_set_blocking (self->socket, FALSE);
+   self->source = g_socket_create_source (self->socket, G_IO_IN, NULL);
+   g_source_set_callback (self->source, (GSourceFunc) new_client_cb, self, NULL);
+   g_source_attach (self->source, self->context);
+ 
+-  self->thread = g_thread_new ("unixfdsink", thread_cb, self);
++  update_idle (self);
++  self->thread = g_thread_new ("rkrobotunixfdsink", thread_cb, self);
+ 
+   /* Preallocate the minimum payload size for a buffer with a single memory and
+    * no metas. Chances are that every buffer will require roughly the same
+@@ -381,13 +458,29 @@
+ }
+ 
+ static gboolean
++quit_io_loop (gpointer data)
++{
++  g_main_loop_quit (data);
++  return G_SOURCE_REMOVE;
++}
++
++static gboolean
+ gst_unix_fd_sink_stop (GstBaseSink * bsink)
+ {
+   GstUnixFdSink *self = (GstUnixFdSink *) bsink;
+ 
+-  g_main_loop_quit (self->loop);
++  /* A failed capture can stop before the I/O thread enters run(). */
++  GSource *quit = g_idle_source_new ();
++  g_source_set_priority (quit, G_PRIORITY_HIGH);
++  g_source_set_callback (quit, quit_io_loop, self->loop, NULL);
++  g_source_attach (quit, self->context);
++  g_source_unref (quit);
+   g_thread_join (self->thread);
+ 
++  if (self->idle) {
++    g_source_destroy (self->idle);
++    g_clear_pointer (&self->idle, g_source_unref);
++  }
+   g_source_destroy (self->source);
+   g_clear_pointer (&self->source, g_source_unref);
+   g_clear_object (&self->socket);
+@@ -395,7 +488,7 @@
+   g_hash_table_remove_all (self->clients);
+   g_clear_pointer (&self->payload, g_byte_array_unref);
+ 
+-  if (self->socket_type == G_UNIX_SOCKET_ADDRESS_PATH)
++  if (self->listen_fd < 0 && self->socket_type == G_UNIX_SOCKET_ADDRESS_PATH)
+     g_unlink (self->socket_path);
+ 
+   return TRUE;
+@@ -413,12 +506,22 @@
+   g_hash_table_iter_init (&iter, self->clients);
+   while (g_hash_table_iter_next (&iter, (gpointer) & socket,
+           (gpointer) & client)) {
++    /* The transport already owns one ref per outstanding buffer. Skip only
++     * the saturated peer. Never reclaim a live peer's buffer on a timer. */
++    if (client->draining || (buffer != NULL &&
++            (g_hash_table_size (client->buffers) >= self->max_inflight ||
++                g_hash_table_contains (client->buffers, buffer))))
++      continue;
+     if (!gst_unix_fd_send_command (socket, type, fds, payload, payload_size,
+             &error)) {
+-      GST_ERROR_OBJECT (self, "Failed to send command %d to client %p: %s",
+-          type, client, error->message);
++      if (buffer == NULL ||
++          !g_error_matches (error, G_IO_ERROR, G_IO_ERROR_WOULD_BLOCK)) {
++        /* A partial record or lost control event cannot be retried. Stop
++         * sending, but keep previous leases until RELEASE or peer EOF. */
++        client->draining = TRUE;
++        g_socket_shutdown (socket, FALSE, TRUE, NULL);
++      }
+       g_clear_error (&error);
+-      g_hash_table_iter_remove (&iter);
+       continue;
+     }
+     /* Keep a ref on this buffer until all clients released it. */
+@@ -581,6 +684,13 @@
+ gst_unix_fd_sink_propose_allocation (GstBaseSink * bsink, GstQuery * query)
+ {
+   GstAllocator *allocator = gst_shm_allocator_get ();
++  /* Preserve padded capture layouts through the serialized GstVideoMeta. */
++  GstCaps *caps;
++  gst_query_parse_allocation (query, &caps, NULL);
++  if (caps && gst_caps_is_fixed (caps) &&
++      !gst_query_find_allocation_meta (query, GST_VIDEO_META_API_TYPE, NULL) &&
++      gst_structure_has_name (gst_caps_get_structure (caps, 0), "video/x-raw"))
++    gst_query_add_allocation_meta (query, GST_VIDEO_META_API_TYPE, NULL);
+   gst_query_add_allocation_param (query, allocator, NULL);
+   gst_object_unref (allocator);
+ 
+@@ -610,7 +720,7 @@
+   GstElementClass *gstelement_class = (GstElementClass *) klass;
+   GstBaseSinkClass *gstbasesink_class = (GstBaseSinkClass *) klass;
+ 
+-  GST_DEBUG_CATEGORY_INIT (unixfdsink_debug, "unixfdsink", 0,
++  GST_DEBUG_CATEGORY_INIT (unixfdsink_debug, "rkrobotunixfdsink", 0,
+       "Unix file descriptor sink");
+   gst_element_class_set_static_metadata (gstelement_class,
+       "Unix file descriptor sink", "Sink", "Unix file descriptor sink",
+@@ -631,6 +741,21 @@
+   gstbasesink_class->event = GST_DEBUG_FUNCPTR (gst_unix_fd_sink_event);
+   gstbasesink_class->propose_allocation =
+       GST_DEBUG_FUNCPTR (gst_unix_fd_sink_propose_allocation);
++
++  g_object_class_install_property (gobject_class, PROP_LISTEN_FD,
++      g_param_spec_int ("listen-fd", "Inherited listening socket",
++          "Borrow a Unix listener and post camio-idle after two idle seconds",
++          -1, G_MAXINT, -1,
++          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | GST_PARAM_MUTABLE_READY));
++  g_object_class_install_property (gobject_class, PROP_MAX_INFLIGHT,
++      g_param_spec_uint ("max-inflight", "Per-client frame limit",
++          "Skip frames for a peer at this many outstanding buffers",
++          2, G_MAXUINT, 3,
++          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | GST_PARAM_MUTABLE_READY));
++  g_object_class_install_property (gobject_class, PROP_NUM_CLIENTS,
++      g_param_spec_uint ("num-clients", "Current clients",
++          "Number of connected peers", 0, G_MAXUINT, 0,
++          G_PARAM_READABLE | G_PARAM_STATIC_STRINGS));
+ 
+   g_object_class_install_property (gobject_class, PROP_SOCKET_PATH,
+       g_param_spec_string ("socket-path",

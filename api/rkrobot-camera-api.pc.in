@@ -1,0 +1,10 @@
+prefix=/usr
+libdir=@LIBDIR@
+includedir=${prefix}/include
+
+Name: rkrobot-camera-api
+Description: GStreamer frame metadata and camera source interface
+Version: 0.6
+Requires: gstreamer-1.0 >= 1.24, gstreamer-video-1.0 >= 1.24, gstreamer-allocators-1.0 >= 1.24
+Libs: -L${libdir} -lrkrobot-camera-api
+Cflags: -I${includedir}

@@ -1,0 +1,6 @@
+# Hardware media access is opt-in through the existing video group.
+# Do not grant access to camera configuration, NPU, or arbitrary DMA heaps.
+SUBSYSTEM=="mpp_class", KERNEL=="mpp_service", GROUP="video", MODE="0660"
+SUBSYSTEM=="misc", KERNEL=="rga", GROUP="video", MODE="0660"
+SUBSYSTEM=="dma_heap", KERNEL=="system", GROUP="video", MODE="0660"
+SUBSYSTEM=="dma_heap", KERNEL=="system-uncached", GROUP="video", MODE="0660"

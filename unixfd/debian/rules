@@ -1,0 +1,15 @@
+#!/usr/bin/make -f
+include /usr/share/dpkg/architecture.mk
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@
+
+export GST_BAD_SOURCE = $(CURDIR)
+
+override_dh_auto_clean:
+	$(RM) libgstrkrobotunixfd.so
+
+override_dh_auto_install:
+	install -D -m 0644 libgstrkrobotunixfd.so debian/gstreamer1.0-rkrobot-unixfd/usr/lib/$(DEB_HOST_MULTIARCH)/gstreamer-1.0/libgstrkrobotunixfd.so
+	install -D -m 0644 COPYING debian/gstreamer1.0-rkrobot-unixfd/usr/share/doc/gstreamer1.0-rkrobot-unixfd/COPYING

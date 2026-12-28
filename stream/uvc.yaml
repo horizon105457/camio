@@ -1,0 +1,18 @@
+# Alternatives for one UVC node. Enable only the mode supported by the device.
+config_version: 3
+usb-mjpeg:
+  enabled: false
+  source:
+    factory: v4l2src
+    properties: device=/dev/video0 io-mode=mmap
+  processing: >-
+    capsfilter caps=image/jpeg,parsed=true,width=1920,height=1080,framerate=30/1
+    ! mppjpegdec format=NV12
+usb-yuyv:
+  enabled: false
+  source:
+    factory: v4l2src
+    properties: device=/dev/video0 io-mode=dmabuf
+  processing: >-
+    capsfilter caps=video/x-raw,format=YUY2,width=640,height=480,framerate=30/1
+    ! rkrobotrgascale scale-divisor=1

@@ -1,0 +1,15 @@
+[Unit]
+Description=CamIO %i on-demand capture
+Requires=rk-camio@%i.socket
+After=rk-camio@%i.socket
+ConditionPathExists=/etc/camio/camera.yaml
+
+[Service]
+Type=exec
+DynamicUser=yes
+SupplementaryGroups=video
+ExecStart=/usr/bin/rk-camio --config /etc/camio/camera.yaml --instance %i
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict

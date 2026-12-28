@@ -1,0 +1,177 @@
+Subject: [PATCH] unixfd: restore memory views before deserializing metadata
+
+Keep the 1.24.2 wire format and both element names. The receiver must own
+the complete buffer before GStreamer validates serialized metadata against
+its storage. Restore nonzero-offset views using their FD-relative extent,
+and keep SCM_RIGHTS from the first read when a stream command is split.
+
+--- a/gst/unixfd/gstunixfdsrc.c
++++ b/gst/unixfd/gstunixfdsrc.c
+@@ -338,7 +338,8 @@
+       if (fds == NULL) {
+         GST_ERROR_OBJECT (self,
+             "Received new buffer command without file descriptors");
+-        return GST_FLOW_ERROR;
++        ret = GST_FLOW_ERROR;
++        goto on_error;
+       }
+ 
+       if (g_unix_fd_list_get_length (fds) != new_buffer->n_memory) {
+@@ -356,11 +357,20 @@
+       }
+       GstAllocator *allocator = self->allocators[new_buffer->type];
+ 
+-      gint *fds_arr = g_unix_fd_list_steal_fds (fds, NULL);
+-
+-      BufferContext *ctx = g_new0 (BufferContext, 1);
+-      ctx->id = new_buffer->id;
+-      ctx->n_memory = new_buffer->n_memory;
++      if (new_buffer->n_memory == 0 ||
++          new_buffer->n_memory > gst_buffer_get_max_memory ()) {
++        GST_ERROR_OBJECT (self, "Unsupported number of memory views");
++        ret = GST_FLOW_ERROR;
++        goto on_error;
++      }
++      for (guint i = 0; i < new_buffer->n_memory; i++) {
++        MemoryPayload *view = &new_buffer->memories[i];
++        if (view->offset > G_MAXSSIZE || view->size > G_MAXSIZE - view->offset) {
++          GST_ERROR_OBJECT (self, "Memory view exceeds native size range");
++          ret = GST_FLOW_ERROR;
++          goto on_error;
++        }
++      }
+ 
+       *outbuf = gst_buffer_new ();
+ 
+@@ -381,35 +391,51 @@
+       GST_BUFFER_OFFSET_END (*outbuf) = new_buffer->offset_end;
+       GST_BUFFER_FLAGS (*outbuf) = new_buffer->flags;
+ 
++      gint *fds_arr = g_unix_fd_list_steal_fds (fds, NULL);
++      for (guint i = 0; i < new_buffer->n_memory; i++) {
++        MemoryPayload *view = &new_buffer->memories[i];
++        GstMemory *mem = gst_fd_allocator_alloc (allocator, fds_arr[i],
++            view->offset + view->size, GST_FD_MEMORY_FLAG_NONE);
++        if (mem == NULL) {
++          for (guint j = i; j < new_buffer->n_memory; j++)
++            g_close (fds_arr[j], NULL);
++          g_free (fds_arr);
++          gst_clear_buffer (outbuf);
++          ret = GST_FLOW_ERROR;
++          goto on_error;
++        }
++        gst_memory_resize (mem, view->offset, view->size);
++        GST_MINI_OBJECT_FLAG_SET (mem, GST_MEMORY_FLAG_READONLY);
++        gst_buffer_append_memory (*outbuf, mem);
++      }
++      g_free (fds_arr);
++
++      BufferContext *ctx = g_new0 (BufferContext, 1);
++      ctx->id = new_buffer->id;
++      ctx->n_memory = new_buffer->n_memory;
++      GST_OBJECT_LOCK (self);
++      for (guint i = 0; i < new_buffer->n_memory; i++) {
++        GstMemory *mem = gst_buffer_peek_memory (*outbuf, i);
++        g_hash_table_insert (self->memories, mem, ctx);
++        gst_mini_object_weak_ref (GST_MINI_OBJECT_CAST (mem),
++            (GstMiniObjectNotify) memory_weak_ref_cb, self);
++      }
++      GST_OBJECT_UNLOCK (self);
++
++      /* Video and audio metadata validate their plane ranges against the
++       * reconstructed buffer. Its memory views must already be attached. */
+       for (int i = 0; i < new_buffer->n_meta; i++) {
+         guint32 consumed = 0;
+         gst_meta_deserialize (*outbuf, (guint8 *) payload + payload_off,
+             payload_size - payload_off, &consumed);
+-        if (consumed == 0) {
++        if (consumed == 0 || consumed > payload_size - payload_off) {
+           GST_ERROR_OBJECT (self, "Malformed meta serialization");
++          gst_clear_buffer (outbuf);
+           ret = GST_FLOW_ERROR;
+           goto on_error;
+         }
+         payload_off += consumed;
+       }
+-
+-      GST_OBJECT_LOCK (self);
+-      for (int i = 0; i < new_buffer->n_memory; i++) {
+-        GstMemory *mem = gst_fd_allocator_alloc (allocator, fds_arr[i],
+-            new_buffer->memories[i].size, GST_FD_MEMORY_FLAG_NONE);
+-        gst_memory_resize (mem, new_buffer->memories[i].offset,
+-            new_buffer->memories[i].size);
+-        GST_MINI_OBJECT_FLAG_SET (mem, GST_MEMORY_FLAG_READONLY);
+-
+-        g_hash_table_insert (self->memories, mem, ctx);
+-        gst_mini_object_weak_ref (GST_MINI_OBJECT_CAST (mem),
+-            (GstMiniObjectNotify) memory_weak_ref_cb, self);
+-
+-        gst_buffer_append_memory (*outbuf, mem);
+-      }
+-      GST_OBJECT_UNLOCK (self);
+-
+-      g_free (fds_arr);
+ 
+       break;
+     }
+--- a/gst/unixfd/gstunixfd.c
++++ b/gst/unixfd/gstunixfd.c
+@@ -74,6 +74,28 @@
+   return ret;
+ }
+ 
++/* A blocking Unix stream may split either part of a command. The initial
++ * recvmsg below collects the ancillary FDs; all remaining bytes belong to
++ * that same command. Cancellation still interrupts reads during shutdown. */
++static gboolean
++receive_exactly (GSocket * socket, guint8 * data, gsize size,
++    GCancellable * cancellable, GError ** error)
++{
++  while (size > 0) {
++    gssize n = g_socket_receive (socket, (gchar *) data, size, cancellable,
++        error);
++    if (n <= 0) {
++      if (n == 0)
++        g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED,
++            "Peer closed during a command");
++      return FALSE;
++    }
++    data += n;
++    size -= n;
++  }
++  return TRUE;
++}
++
+ gboolean
+ gst_unix_fd_receive_command (GSocket * socket, GCancellable * cancellable,
+     CommandType * type, GUnixFDList ** fds, guint8 ** payload,
+@@ -86,9 +108,15 @@
+   gint flags = G_SOCKET_MSG_NONE;
+   gboolean ret = TRUE;
+ 
+-  if (g_socket_receive_message (socket, NULL, &vect, 1, &msg, &num_msg, &flags,
+-          cancellable, error) <= 0) {
+-    return FALSE;
++  gssize n = g_socket_receive_message (socket, NULL, &vect, 1, &msg,
++      &num_msg, &flags, cancellable, error);
++  if (n == 0)
++    g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED,
++        "Peer closed the connection");
++  if (n <= 0 || !receive_exactly (socket, ((guint8 *) &command) + n,
++          sizeof (command) - n, cancellable, error)) {
++    ret = FALSE;
++    goto out;
+   }
+ 
+   *type = command.type;
+@@ -98,8 +126,8 @@
+   if (command.payload_size > 0) {
+     *payload = g_malloc (command.payload_size);
+     *payload_size = command.payload_size;
+-    if (g_socket_receive (socket, (gchar *) * payload, command.payload_size,
+-            cancellable, error) < (gssize) command.payload_size) {
++    if (!receive_exactly (socket, *payload, command.payload_size, cancellable,
++            error)) {
+       g_clear_pointer (payload, g_free);
+       ret = FALSE;
+       goto out;

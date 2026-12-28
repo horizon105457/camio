@@ -1,0 +1,39 @@
+--- a/gst/unixfd/gstunixfdsink.c
++++ b/gst/unixfd/gstunixfdsink.c
+@@ -123,4 +123,5 @@
+   PROP_MAX_INFLIGHT,
+   PROP_NUM_CLIENTS,
++  PROP_HAS_OUTSTANDING,
+ };
+
+@@ -204,4 +205,12 @@
+ }
+
++static gboolean
++has_buffers (gpointer key, gpointer value, gpointer data)
++{
++  Client *client = value;
++
++  return g_hash_table_size (client->buffers) != 0;
++}
++
+ static void
+ gst_unix_fd_sink_get_property (GObject * object, guint prop_id,
+@@ -222,4 +231,8 @@
+       g_value_set_uint (value, self->max_inflight);
+       break;
++    case PROP_HAS_OUTSTANDING:
++      g_value_set_boolean (value,
++          g_hash_table_find (self->clients, has_buffers, NULL) != NULL);
++      break;
+     case PROP_NUM_CLIENTS:
+       g_value_set_uint (value, g_hash_table_size (self->clients));
+@@ -753,4 +766,8 @@
+           2, G_MAXUINT, 3,
+           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | GST_PARAM_MUTABLE_READY));
++  g_object_class_install_property (gobject_class, PROP_HAS_OUTSTANDING,
++      g_param_spec_boolean ("has-outstanding", "Outstanding frames",
++          "Whether any peer still holds a buffer", FALSE,
++          G_PARAM_READABLE | G_PARAM_STATIC_STRINGS));
+   g_object_class_install_property (gobject_class, PROP_NUM_CLIENTS,
+       g_param_spec_uint ("num-clients", "Current clients",

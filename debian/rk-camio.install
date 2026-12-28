@@ -1,0 +1,4 @@
+usr/bin/rk-camio
+usr/share/doc/rk-camio/examples/cm5.yaml
+usr/share/doc/rk-camio/examples/uvc.yaml
+usr/lib/systemd/system/rk-camio@.*
