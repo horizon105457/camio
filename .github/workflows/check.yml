@@ -55,4 +55,4 @@ jobs:
             timeout 25s ./test-isolation "$mode"
           done
       - name: Test without a camera
-        run: GST_PLUGIN_PATH_1_0="$PWD/unixfd" make RGA_PREFIX="$RUNNER_TEMP/rga" check
+        run: GST_PLUGIN_PATH_1_0="$PWD/unixfd" make RGA_PREFIX="$RUNNER_TEMP/rga" check-host

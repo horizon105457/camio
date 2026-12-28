@@ -220,7 +220,9 @@ not exercise CSI, the vendor ISP or hardware acceleration.
 Install `rockchip-rga-ioctl-dev` from the matching BSP for local builds.
 Build with `make` against GStreamer 1.24, GLib, yaml-cpp and gst-rtsp-server. The root
 Makefile uses the in-tree API. Run `make check` with the CamIO UnixFD plugin
-installed. The plugin builds separately as described in [unixfd](unixfd/README.md).
+and Rockchip mppjpegdec installed. On a host without MPP, run
+`make check-host` to omit only the MJPEG decoder pipeline. Both targets load
+the in-tree RGA plugin and require UnixFD as described in [unixfd](unixfd/README.md).
 `make fixtures` builds the synthetic DMA heap fixture and
 test consumers. The optional scripts in `stream/tests/` take a binary directory
 and a separate camera-probe executable. They require a system DMA heap,

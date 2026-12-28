@@ -1,7 +1,7 @@
 # Build the shared ABI before the consumers. Never use a previously installed SDK.
 export PKG_CONFIG_PATH := $(CURDIR)/api/generated:$(PKG_CONFIG_PATH)
 export LD_LIBRARY_PATH := $(CURDIR)/api/generated$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
-.PHONY: all api stream scam rga fixtures check install
+.PHONY: all api stream scam rga fixtures check check-host install
 all: stream scam rga
 
 api:
@@ -15,9 +15,10 @@ fixtures: all
 	$(MAKE) -C api tests
 	$(MAKE) -C scam tests
 
-check: all
+check check-host: all
 	$(MAKE) -C stream test-startup
-	./stream/test-startup
+	GST_PLUGIN_PATH_1_0="$(CURDIR)/rga$(if $(GST_PLUGIN_PATH_1_0),:$(GST_PLUGIN_PATH_1_0))" \
+	    ./stream/test-startup $(if $(filter check-host,$@),--without-mpp)
 	$(MAKE) -C api check
 	$(MAKE) -C scam check
 	$(MAKE) -C rga check

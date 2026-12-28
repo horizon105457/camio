@@ -258,7 +258,7 @@ static void jpeg_identity(void)
     g_print("PASS MJPEG association: renumbered output, missing identity, PTS mismatch\n");
 }
 
-static void uvc_routes(void)
+static void uvc_routes(gboolean without_mpp)
 {
     g_assert_false(uvc_format_valid("H264"));
     g_assert_true(uvc_format_valid("MJPG"));
@@ -266,6 +266,10 @@ static void uvc_routes(void)
     const char *formats[] = {NULL, "YUYV", "MJPEG"};
     const char *factories[] = {NULL, "rkrobotrgascale", "mppjpegdec"};
     for (int i = 0; i < 3; ++i) {
+        if (without_mpp && i == 2) {
+            g_print("SKIP MJPEG/MPP pipeline (--without-mpp)\n");
+            continue;
+        }
         g_autoptr(GstElement) pipeline = uvc_pipeline(formats[i], 640, 480, 30);
         g_assert_nonnull(pipeline);
         g_autoptr(GstElement) src = gst_bin_get_by_name(GST_BIN(pipeline), "source");
@@ -287,14 +291,16 @@ static void uvc_routes(void)
             g_assert_cmpint(mode, ==, i == 2 ? GST_VIDEO_FORMAT_NV12 : 1);
             g_value_unset(&value);
         }
+        g_print("PASS UVC %s pipeline (NULL state)\n", formats[i] ? formats[i] : "NV12");
     }
-    g_print("PASS UVC NV12, YUYV/RGA and MJPEG/MPP pipelines (NULL state)\n");
 }
 
 int main(int argc, char **argv)
 {
     gst_init(&argc, &argv);
-    uvc_routes();
+    gboolean without_mpp = argc == 2 && g_str_equal(argv[1], "--without-mpp");
+    g_assert_true(argc == 1 || without_mpp);
+    uvc_routes(without_mpp);
     jpeg_identity();
     allocation();
     pipeline_allocation();
