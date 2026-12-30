@@ -16,3 +16,8 @@ the RK3576 6.33.0 headers. Install only the matching runtime under
 and conflict. There is no sensor IQ or manual exposure support in this
 candidate. Verify the single-instance metadata layout against the target
 kernel before deployment. Hardware capture has not been qualified.
+
+Each target builds its own rk-camio-full metapackage. Keep the two ARM64
+package sets separate. The ISP39 metapackage requires CamIO 0.6.8 or later
+for automatic RGA core selection. Run `./check-debs.sh DIR isp39` from
+the repository root for that set. The default remains isp30.

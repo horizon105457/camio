@@ -5,7 +5,13 @@ export LC_ALL=C
 out=$(realpath -- "${1:?expected a directory of built debs}")
 cd "$(dirname "$0")"
 files=()
-for dir in debian rockchip/debian unixfd/debian; do
+isp=${2:-isp30}
+case "$isp" in
+    isp30) csi=rockchip/debian ;;
+    isp39) csi=rockchip/isp39/debian ;;
+    *) echo "Expected isp30 or isp39" >&2; exit 1 ;;
+esac
+for dir in debian "$csi" unixfd/debian; do
     version=$(dpkg-parsechangelog -l"$dir/changelog" -SVersion)
     packages=$(awk '/^Package: / {print $2}' "$dir/control")
     [[ -n $packages ]] || { echo "No packages in $dir/control" >&2; exit 1; }
@@ -19,7 +25,7 @@ for dir in debian rockchip/debian unixfd/debian; do
         fi
         if [[ $name == rk-camio-full ]]; then
             depends=$(dpkg-deb -f "$path" Depends)
-            for pkg in rk-camio rk-camio-preview rk-camio-rga rkrobot-scam-source rk-camio-csi-isp30; do
+            for pkg in rk-camio rk-camio-preview rk-camio-rga rkrobot-scam-source "rk-camio-csi-$isp"; do
                 [[ ", $depends, " == *", $pkg ("* ]] || {
                     echo "Missing versioned runtime dependency: $pkg" >&2
                     exit 1

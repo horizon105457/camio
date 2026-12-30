@@ -16,3 +16,13 @@ Depends: ${shlibs:Depends}, ${misc:Depends}, gstreamer1.0-plugins-good,
 Description: RK3576 ISP39 media discovery and RKAIQ controls for CamIO
  Provides rkrobotcsisrc and the single-instance ISP39 platform adapter.
  Supply the sensor IQ profile separately.
+
+Package: rk-camio-full
+Section: metapackages
+Architecture: arm64
+Depends: ${misc:Depends}, rk-camio-csi-isp39 (= ${binary:Version}),
+ rk-camio (>= 0.6.8), rk-camio-preview (>= 0.6.8), rk-camio-rga (>= 0.6.8),
+ rkrobot-scam-source (>= 0.6.8), gstreamer1.0-plugins-bad
+Description: Complete RK3576 CamIO runtime
+ Install capture, the RTSP preview, RGA processing and SCAM and CSI sources.
+ Development headers and board-specific sensor profiles are separate.

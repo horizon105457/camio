@@ -1,3 +1,9 @@
+rk-camio-csi-isp39 (0.1+r2) noble; urgency=medium
+
+  * Provide the Full runtime with ISP39 and automatic RGA core selection.
+
+ -- RoboForge Build <build@roboforge.invalid>  Wed, 30 Dec 2026 18:30:00 +0000
+
 rk-camio-csi-isp39 (0.1+r1) noble; urgency=medium
 
   * Build the single-instance ISP39 adapter against RKAIQ 6.33.0.

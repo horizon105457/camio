@@ -1,3 +1,9 @@
+rk-camio (0.6.8) noble; urgency=medium
+
+  * Let the multi-core RGA scheduler select a compatible engine.
+
+ -- RoboForge Build <build@roboforge.invalid>  Wed, 30 Dec 2026 18:30:00 +0000
+
 rk-camio (0.6.7) noble; urgency=medium
 
   * Report the SCAM source plugin's GPL license and CamIO origin.
