@@ -2,6 +2,18 @@
 #include "../plugin.cpp"
 #include <gst/allocators/allocators.h>
 #include <sys/mman.h>
+#include <cstddef>
+
+// ARM64 offsets and commands from the 1.3.13 kernel interface.
+static_assert(RGA_BLIT_SYNC == 0x5017U);
+static_assert(RGA_IOC_GET_DRVIER_VERSION == 0x801c7201U);
+static_assert(RGA_IOC_IMPORT_BUFFER == 0xc0107203U);
+static_assert(RGA_IOC_RELEASE_BUFFER == 0x40107204U);
+static_assert(sizeof(rga_buffer_pool) == 16 && offsetof(rga_buffer_pool, size) == 8);
+static_assert(offsetof(rga_external_buffer, handle) == 12);
+static_assert(offsetof(rga_external_buffer, memory_info) + offsetof(rga_memory_parm, size) == 28);
+static_assert(offsetof(rga_req, scale_mode) == 210 && offsetof(rga_req, core) == 352);
+static_assert(offsetof(rga_req, handle_flag) == 360);
 
 // Synthetic FD layouts, never hardware execution.
 static GstBuffer *buffer(unsigned w, unsigned h, bool split, unsigned stride = 0, unsigned rows = 0,
