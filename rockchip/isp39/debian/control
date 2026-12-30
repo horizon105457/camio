@@ -1,0 +1,18 @@
+Source: rk-camio-csi-isp39
+Section: video
+Priority: optional
+Maintainer: RoboForge Build <build@roboforge.invalid>
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Build-Depends: debhelper-compat (= 13), pkg-config, rkrobot-camera-dev (>= 0.4),
+ rockchip-rkaiq-isp39-headers (>= 6.33.0),
+ rockchip-rkaiq-isp39-headers (<< 6.33.1~), libdrm-dev
+
+Package: rk-camio-csi-isp39
+Architecture: arm64
+Conflicts: rk-camio-csi-isp30
+Depends: ${shlibs:Depends}, ${misc:Depends}, gstreamer1.0-plugins-good,
+ rockchip-rkaiq-isp39-runtime (>= 6.33.0), rockchip-rkaiq-isp39-runtime (<< 6.33.1~)
+Description: RK3576 ISP39 media discovery and RKAIQ controls for CamIO
+ Provides rkrobotcsisrc and the single-instance ISP39 platform adapter.
+ Supply the sensor IQ profile separately.
