@@ -114,6 +114,7 @@ static void packed_capture(GstBaseTransform *element)
     };
     g_assert_true(valid());
     auto job = scale_request(layout, 0, 17, 0, 18);
+    g_assert_cmpuint(job.core, ==, 0);
     g_assert_cmpuint(job.src.format, ==, 0x1c);
     g_assert_cmpuint(job.src.vir_w, ==, 672);
     g_assert_cmpuint(job.src.uv_addr, ==, 0);
@@ -163,6 +164,7 @@ int main(int argc, char **argv)
         g_assert_true(scale_layout(in, out, self->input, self->geometry, layout));
         g_assert_true(layout.split);
         const auto split_job = scale_request(layout, 0, 17, 18, 19);
+        g_assert_cmpuint(split_job.core, ==, 0);
         g_assert_cmpuint(split_job.src.uv_addr, ==, 18);
         g_assert_cmpuint(split_job.scale_mode, ==, 0x33);
         g_assert_cmpuint(split_job.src.format, ==, 0x0a);
@@ -205,6 +207,7 @@ int main(int argc, char **argv)
         g_assert_cmpuint(l.regions[0].source_x, ==, !strcmp(view, "right") ? 2080 : 160);
         g_assert_cmpuint(l.regions[0].width, ==, 1920);
         auto request = scale_request(l, 0, 11, 0, 22);
+        g_assert_cmpuint(request.core, ==, 0);
         g_assert_cmpuint(request.src.uv_addr, ==, 0);
         g_assert_cmpuint(request.src.vir_w, ==, 4000);
         g_assert_cmpuint(request.dst.vir_h, ==, 608);

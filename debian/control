@@ -38,7 +38,7 @@ Description: Configurable shared RTSP preview for CamIO
 Package: rk-camio-rga
 Architecture: arm64
 Depends: rockchip-rga-abi (= 1.3.13), ${shlibs:Depends}, ${misc:Depends}
-Description: Rockchip RGA3 YUY2 conversion and NV12 view scaling on DMA-BUF
+Description: Rockchip RGA YUY2 conversion and NV12 view scaling on DMA-BUF
  Provides rkrobotrgascale as a standalone GStreamer transform.
 
 Package: rkrobot-scam-source

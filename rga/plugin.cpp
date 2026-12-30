@@ -321,7 +321,7 @@ static void rk_robot_scale_class_init(RkRobotScaleClass *klass)
                           "Power of two, 1..8, subject to output alignment", 1, 8, 2, flags));
     auto *element = GST_ELEMENT_CLASS(klass);
     gst_element_class_set_static_metadata(
-        element, "RK3588 YUY2 conversion and NV12 view scaling", "Filter/Video",
+        element, "Rockchip YUY2 conversion and NV12 view scaling", "Filter/Video",
         "Native ROI scaling into downstream DMA-BUF allocation", "RK Robot SDK");
     gst_element_class_add_static_pad_template(element, &sink_template);
     gst_element_class_add_static_pad_template(element, &src_template);
@@ -355,5 +355,5 @@ static gboolean plugin_init(GstPlugin *plugin)
 #define PACKAGE "rkrobot-camera-rga"
 #endif
 GST_PLUGIN_DEFINE(GST_VERSION_MAJOR, GST_VERSION_MINOR, rkrobotrga,
-                  "Explicit RK3588 NV12 hardware scaling", plugin_init, "0.1", "GPL",
+                  "Explicit Rockchip NV12 hardware scaling", plugin_init, "0.1", "GPL",
                   "CamIO", "https://github.com/horizon105457/camio")

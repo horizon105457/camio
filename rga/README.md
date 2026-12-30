@@ -1,4 +1,4 @@
-# CamIO RGA3
+# CamIO RGA
 
 Original plugin code and tests are GPL-3.0-or-later. Build with
 rockchip-rga-ioctl-dev. Its unmodified [Apache-2.0 header](https://github.com/airockchip/librga/blob/3f9fd5176be9e1e8d9aec9e1202a0168ff205175/include/rga.h)
@@ -13,13 +13,17 @@ and request bytes for packed YUY2, contiguous and split NV12. Verify
 scaling, cropping and release on hardware. Update the Debian dependency
 and runtime check together.
 
+Leave the core mask at zero. The multi-core driver filters engines by
+format, geometry and memory constraints. A fixed RGA3 core excludes both
+RGA2 engines on RK3576. Keep the ABI dependency until board validation.
+
 ### Supported formats
 
 The optional rkrobotrgascale GStreamer transform accepts linear NV12 DMA-BUF
 with video metadata. Use view=main for mono or view=stereo, left or right for
 side-by-side video. scale-divisor accepts 1, 2, 4 and 8. The transform writes a
 new surface even at 1. Put it after frame selection on the encoding branch.
-It never modifies the input. The hardware must expose the matching RGA3 ABI.
+It never modifies the input. The hardware must expose the matching RGA ABI.
 
 For mono packed YUY2 capture use view=main scale-divisor=1. The source
 must export one linear DMA-BUF with a zero origin, progressive VideoMeta,

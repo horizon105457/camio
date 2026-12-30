@@ -20,7 +20,7 @@ inline rga_req scale_request(const ScaleLayout &layout, guint index, uint32_t y,
     rga_req r{};
     r.render_mode = bitblt_mode;
     r.handle_flag = 1;
-    r.core = RGA3_SCHEDULER_CORE0;
+    r.core = 0; // Let the multi-core driver choose a compatible engine.
     r.in_fence_fd = r.out_fence_fd = -1;
     r.src.yrgb_addr = y;
     r.src.uv_addr = layout.split ? uv : 0;
@@ -50,7 +50,7 @@ inline rga_req scale_request(const ScaleLayout &layout, guint index, uint32_t y,
     return r;
 }
 
-// Matching RK3588 RGA 1.3.13 ABI. A synchronous job owns all input/output
+// Matching Rockchip RGA 1.3.13 ABI. A synchronous job owns all input/output
 // buffers until ioctl returns. Imported handles are reused for the pool lifetime.
 class NativeRga
 {
